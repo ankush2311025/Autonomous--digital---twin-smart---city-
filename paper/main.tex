@@ -1,0 +1,341 @@
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+
+\usepackage{cite}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+\usepackage{graphicx}
+\usepackage{textcomp}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{balance}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric}
+
+\begin{document}
+
+\title{A Multi-Agent Self-Healing Digital Twin Framework for Coordinated Urban Traffic and Emergency Response}
+
+\author{
+\IEEEauthorblockN{Abhay Agrawal, Alok Verma, Ankush Sharma, Manas Bandral, and Sheradha Jauhari}
+\IEEEauthorblockA{Department of Information Technology, Ajay Kumar Garg Engineering College, Ghaziabad, India\\
+Emails: \{abhay2313072, alok2313064, ankush2311025, manas2311002\}@akgec.ac.in, jauharisheradha@akgec.ac.in}
+}
+
+\maketitle
+
+\begin{abstract}
+Urban traffic control and emergency response are commonly managed by separate software systems even though a single road incident can disrupt both simultaneously. A blocked arterial changes normal traffic flow and can severely delay an ambulance that depends on the same corridor. This paper presents a simulation-oriented Multi-Agent Self-Healing Digital Twin framework that integrates Eclipse SUMO, TraCI, a shared Digital Twin state, and four cooperating software agents for coordinated disruption response. A Traffic Agent monitors queue lengths and congestion pressure, an Incident Agent tracks bidirectional road closures and sustained queue anomalies, an Emergency Agent computes dynamic unblocked detours using Dijkstra shortest-travel-time routing, and a Coordinator Agent resolves conflicts while enforcing deterministic minimum-green and yellow-clearance safety constraints. The system executes a closed-loop detect--analyze--coordinate--execute--verify cycle followed by an explicit post-incident recovery phase. Across five matched random seeds in Eclipse SUMO (`1.28.0`) on a six-intersection urban grid, the coordinated framework reduces mean ambulance travel time by 35.2\% (from 87.00~s to 56.40~s), reduces maximum queue length by 26.1\% (from 9.20 to 6.80 vehicles), lowers average waiting time by 11.1\%, and shortens network recovery time by 44.4\% (from 34.20~s to 19.00~s) compared with conventional fixed-time signal control.
+\end{abstract}
+
+\begin{IEEEkeywords}
+Digital twin, emergency response, multi-agent system, self-healing system, smart city, SUMO, traffic signal control.
+\end{IEEEkeywords}
+
+\section{Introduction}
+Modern cities increasingly rely on interconnected digital infrastructure to manage transportation, public safety, utilities, and emergency services. The central operational challenge is not simply collecting telemetry, but making coordinated, conflict-free decisions when a single physical event disrupts multiple urban services simultaneously. A road crash illustrates this coupling clearly: vehicle queues rapidly build behind the blocked segment, adjacent intersections experience spillback congestion, and an ambulance may need to traverse the same congested network under strict time constraints. When traffic signal controllers and emergency routing engines operate independently, a locally reasonable decision in one subsystem can degrade overall city-level recovery.
+
+Urban Digital Twins (UDTs) offer a principled foundation for addressing this coupling because they maintain a synchronized computational representation of an urban system and support simulation, impact analysis, and what-if evaluation~\cite{batty2018dt,grieves2017dt}. Recent surveys document rapid growth in UDT adoption across smart cities, while highlighting persistent gaps in cross-service interoperability, rigorous evaluation protocols, and the transition from passive visualization dashboards toward closed-loop decision support~\cite{sacoto2025,mazzetto2024,fuller2020dt,rasheed2020dt,mihai2022dt}. At the same time, multi-agent systems (MAS)~\cite{wooldridge2009} and multi-agent reinforcement learning (MARL) have emerged as major paradigms for traffic signal control, allowing distributed intersection controllers to coordinate across neighboring junctions~\cite{noaeen2022,kumarasamy2024}.
+
+Despite their complementary strengths, Digital Twin visualization platforms and adaptive signal-control algorithms are frequently developed in isolation. Digital Twin studies often focus on 3D rendering and data ingestion~\cite{adreani2024dt}, whereas signal-control studies optimize traffic flow under stationary road-graph assumptions~\cite{wei2019presslight,wei2019colight}. Emergency-response coordination introduces an additional layer of coupling because dispatchers, routing engines, and traffic signals share the exact same road capacity~\cite{wolf2022,giri2026}. This motivates an architecture in which the Digital Twin acts not merely as a monitoring dashboard, but as the shared state space through which specialized agents coordinate.
+
+This paper presents a \textit{Multi-Agent Self-Healing Digital Twin} framework for coordinated urban traffic and emergency response. Here, \textit{self-healing} is defined operationally: when an incident or sustained queue anomaly is detected, the system analyzes network impact, coordinates a safety-constrained joint action, applies that action to the simulated environment, and verifies whether waiting times recover toward pre-incident baselines. This closed-loop structure adapts the autonomic computing monitor--analyze--plan--execute paradigm~\cite{kephart2003,huebscher2008} to simulated urban mobility~\cite{jackson2023self}. The contributions of this paper are threefold:
+\begin{enumerate}
+    \item A modular Digital Twin architecture integrating Eclipse SUMO, TraCI, a pure-Python fallback simulator, and four interpretable agents (Traffic, Incident, Emergency, and Coordinator).
+    \item A deterministic safety-constrained coordination and post-incident recovery algorithm that resolves conflicts between emergency green-wave preemption and background queue pressure.
+    \item A reproducible five-seed Eclipse SUMO evaluation comparing coordinated control against a fixed-time baseline with full statistical reporting and open-source experiment scripts.
+\end{enumerate}
+
+\section{Related Work}
+\subsection{Urban Digital Twins for Smart Mobility}
+Digital Twins originated in complex engineering lifecycle management~\cite{grieves2017dt} and have since expanded to city-scale cyber-physical systems~\cite{batty2018dt}. Comprehensive surveys by Fuller et al.~\cite{fuller2020dt}, Rasheed et al.~\cite{rasheed2020dt}, and Mihai et al.~\cite{mihai2022dt} classify enabling technologies across sensing, bidirectional synchronization, and predictive modeling. In urban management, Mazzetto~\cite{mazzetto2024} and Sacoto-Cabrera et al.~\cite{sacoto2025} emphasize that UDTs must move beyond static dashboards to measurable closed-loop urban outcomes. Adreani et al.~\cite{adreani2024dt} demonstrate real-time multi-data integration for smart-city twins, while Kamal et al.~\cite{kamal2024dt} and Dasgupta et al.~\cite{dasgupta2024dt} couple Digital Twins with adaptive traffic signal control in the \textit{IEEE Internet of Things Journal}.
+
+\subsection{Traffic Signal Control and Multi-Agent Systems}
+Classical signal timing began with Webster's optimal cycle formulation~\cite{webster1958} and evolved into deployed adaptive systems such as SCOOT~\cite{hunt1981scoot} and SCATS~\cite{sims1980scats,stevanovic2009}. Varaiya~\cite{varaiya2013} later proved that decentralized max-pressure control stabilizes network queues using only local upstream/downstream occupancy differences. Building on this theory, deep reinforcement learning methods—including IntelliLight~\cite{wei2018intellilight}, PressLight~\cite{wei2019presslight}, CoLight~\cite{wei2019colight}, and MPLight~\cite{chen2020thousand}—demonstrated strong throughput gains, while general MARL algorithms such as QMIX~\cite{rashid2018qmix}, PPO~\cite{schulman2017}, and MAPPO~\cite{yu2022mappo} expanded cooperative control. Systematic reviews~\cite{noaeen2022,kumarasamy2024} note, however, that RL policies can suffer from reward sensitivity and opaque failure modes. Consequently, our baseline prototype adopts an interpretable max-queue pressure rule~\cite{varaiya2013} while retaining a state-reward interface compatible with future PPO/MARL integration.
+
+\subsection{Emergency Preemption, Self-Healing, and Simulators}
+Emergency vehicle preemption (EVP) prioritizes ambulances by extending green phases or truncating conflicting phases along an active corridor~\cite{qin2012,lee2020smart}. Recent studies highlight the importance of informed trajectory-aware preemption~\cite{silaghi2024informed} and multi-stakeholder emergency routing~\cite{zeng2021emergency} so that priority corridors do not induce severe secondary spillback. For incident management, Wolf et al.~\cite{wolf2022} and Giri et al.~\cite{giri2026} propose Digital Twins that fuse multi-agency incident data. Meanwhile, autonomic computing~\cite{kephart2003,huebscher2008} and self-healing transportation concepts~\cite{jackson2023self} motivate closed-loop recovery after disruptions. Microscopic traffic simulation is grounded in car-following physics~\cite{treiber2000idm} and implemented in tools such as CityFlow~\cite{zhang2019cityflow} and Eclipse SUMO~\cite{krajzewicz2012sumo,lopez2018} via TraCI~\cite{traci2026}, with OpenStreetMap~\cite{haklay2008osm} providing a standard path to real-world road geometry.
+
+\section{Proposed Framework}
+\subsection{System Overview and Graph Formulation}
+The road network is modeled as a directed graph $G = (V, E)$, where $V = V_{\text{sig}} \cup V_{\text{bnd}}$ comprises six signalized intersections ($J_1$--$J_6$) and ten boundary entry/exit nodes, and $E$ denotes bidirectional two-lane road links ($34$ directed edges). At each discrete control step $t$ ($\Delta t = 1\text{ s}$), Eclipse SUMO advances microscopic vehicle dynamics and exposes live link states through TraCI~\cite{lopez2018,traci2026}. The Digital Twin layer synchronizes these measurements into a canonical \texttt{TwinState} structure containing per-edge queue length $q_e(t)$, average waiting time $w_e(t)$, estimated travel time $\tau_e(t)$, active signal phase $p_j(t)$, blocked edge set $E_{\text{blk}}(t)$, and ambulance telemetry. All four agents read from this shared state rather than maintaining private views of the city (Fig.~\ref{fig:arch}).
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[
+    node distance=0.40cm,
+    box/.style={draw, rounded corners=2pt, align=center, font=\scriptsize, fill=gray!6, minimum width=6.7cm, inner sep=4pt},
+    agent/.style={draw, rounded corners=2pt, align=center, font=\scriptsize, fill=gray!4, minimum width=2.95cm, inner sep=4pt},
+    arr/.style={-{Stealth[length=2mm]}, semithick}
+]
+\node[box] (sumo) {\textbf{SUMO Urban Simulation (via TraCI / Fallback)}\\Microscopic traffic, signals, lane closures, emergency vehicle};
+\node[box, below=of sumo] (twin) {\textbf{Shared Digital Twin State (\texttt{TwinState})}\\Edge queues $q_e$, wait times $w_e$, phases $p_j$, blocked set $E_{\text{blk}}$, ambulance};
+\node[agent, below left=0.52cm and -1.45cm of twin] (traffic) {\textbf{Traffic Agent}\\EW/NS queue pressure\\Adaptive phase proposals};
+\node[agent, below right=0.52cm and -1.45cm of twin] (emerg) {\textbf{Emergency Agent}\\Dijkstra unblocked detour\\Corridor priority requests};
+\node[box, below=1.68cm of twin] (coord) {\textbf{Coordinator Agent \& Self-Healing Layer}\\Safety rules ($t_{\min}, t_{\text{yel}}$), priority arbitration, recovery control};
+
+\draw[arr] (sumo) -- (twin);
+\draw[arr] (twin.south) -- ++(0,-0.20) -| (traffic.north);
+\draw[arr] (twin.south) -- ++(0,-0.20) -| (emerg.north);
+\draw[arr] (twin.south) -- (coord.north);
+\draw[arr] (traffic.south) |- ([yshift=0.16cm]coord.north) -- (coord.north);
+\draw[arr] (emerg.south) |- ([yshift=0.16cm]coord.north) -- (coord.north);
+\draw[arr] (coord.west) -- ++(-0.52,0) |- node[pos=0.25, left, font=\tiny, align=right]{Apply via TraCI\\(Closed Loop)} (sumo.west);
+\end{tikzpicture}
+\caption{Proposed multi-agent self-healing Digital Twin architecture showing shared-state inputs to all agents and closed-loop TraCI actuation.}
+\label{fig:arch}
+\end{figure}
+
+\subsection{Agent Responsibilities and Emergency Routing}
+Table~\ref{tab:agents} summarizes the four agents. When an accident is triggered on road segment $(u, v)$, the \textit{Incident Agent} closes both directions ($u\_v$ and $v\_u$) in $E_{\text{blk}}(t)$ so no traffic traverses the crash zone, and monitors non-blocked links for sustained queue anomalies ($\ge 4$ vehicles for $10\text{ s}$). The \textit{Emergency Agent} computes the fastest unblocked path from the ambulance's current node $v_0$ to the nearest reachable endpoint $v^* \in \{u, v\} \setminus \{v_0\}$ using Dijkstra's algorithm~\cite{dijkstra1959}:
+\begin{equation}
+P^*(t) = \arg\min_{P \in \mathcal{P}(v_0, v^*)} \sum_{e \in P} \tilde{\tau}_e(t), \quad
+\tilde{\tau}_e(t) =
+\begin{cases}
+\infty, & e \in E_{\text{blk}}(t), \\
+\tau_e(t), & \text{otherwise.}
+\end{cases}
+\label{eq:dijkstra}
+\end{equation}
+If any downstream edge along $P^*(t)$ becomes blocked mid-trip, the Emergency Agent dynamically recomputes $P^*(t)$ and updates the ambulance route online via TraCI. Whenever the ambulance approaches within $d_{\text{pre}} = 180\text{ m}$ of its next signalized junction, the Emergency Agent issues a corridor priority request for that approach axis (East-West or North-South).
+
+\begin{table}[t]
+\caption{Agent Responsibilities and Outputs}
+\label{tab:agents}
+\centering
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{1.55cm}>{\raggedright\arraybackslash}p{3.05cm}>{\raggedright\arraybackslash}p{3.05cm}@{}}
+\toprule
+\textbf{Agent} & \textbf{Primary Input} & \textbf{Typical Output} \\
+\midrule
+Traffic & Per-axis queues ($Q_{\text{EW}}, Q_{\text{NS}}$), phase elapsed time & Adaptive phase switch proposal \\
+Incident & Link status, sustained queue counters & Bidirectional closure flags, anomaly alerts \\
+Emergency & Ambulance position, live $\tau_e(t)$, blocked set $E_{\text{blk}}$ & Unblocked detour $P^*$ \& priority request \\
+Coordinator & Shared \texttt{TwinState} and all agent proposals & Safety-checked joint signal action \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Closed-Loop Self-Healing and Safety Arbitration}
+The recovery loop executes five steps at each $1\text{ s}$ tick: \textit{detect, analyze, coordinate, execute,} and \textit{verify}. To ensure compatibility with future policy-gradient extensions (such as PPO~\cite{schulman2017} or MAPPO~\cite{yu2022mappo}), the junction state is structured as $s_t = [q_t, w_t, d_t, p_t, e_t]$ with composite reward
+\begin{equation}
+r_t = -\left(\alpha Q_t + \beta W_t + \gamma D_t^{\text{emg}} + \delta S_t\right),
+\label{eq:reward}
+\end{equation}
+where $Q_t = \sum_{e} q_e(t)$ is aggregate queue length, $W_t$ is mean waiting time, $D_t^{\text{emg}}$ is emergency delay, and $S_t$ penalizes phase switching. In the implemented system, the Coordinator executes deterministic arbitration (Algorithm~\ref{alg:coord}) so every signal decision is auditable and free of RL training variance.
+
+\begin{algorithm}[t]
+\caption{Coordinator Arbitration \& Self-Healing Step ($\Delta t = 1\text{ s}$)}
+\label{alg:coord}
+\footnotesize
+\begin{algorithmic}[1]
+\Require Shared \texttt{TwinState}, Traffic proposals, Emergency priority map
+\For{each junction $j \in V_{\text{sig}}$}
+    \If{$p_j \in \{\text{EW\_YEL}, \text{NS\_YEL}\}$}
+        \If{$\text{elapsed}_j \ge t_{\text{yel}}$ ($3\text{ s}$)}
+            \State Switch $p_j$ to pending target green axis
+        \EndIf
+    \ElsIf{$j \in \text{EmergencyPriority}$ \textbf{and} $\text{reqAxis}_j \neq \text{curAxis}_j$}
+        \If{$\text{elapsed}_j \ge t_{\min}$ ($6\text{ s}$)}
+            \State Transition $p_j \rightarrow \text{YELLOW}$, queue $\text{reqAxis}_j$
+        \EndIf
+    \ElsIf{$\text{elapsed}_j \ge t_{\max}$ ($35\text{ s}$) \textbf{or} ($\Delta Q_j \ge 2$ \textbf{and} $\text{elapsed}_j \ge t_{\min}$)}
+        \State Transition $p_j \rightarrow \text{YELLOW}$, queue opposing axis
+    \EndIf
+\EndFor
+\State Update system phase $\in \{\text{NORMAL}, \text{INCIDENT}, \text{EMERGENCY\_PRIORITY}, \text{RECOVERY}\}$
+\end{algorithmic}
+\end{algorithm}
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[
+    node distance=0.30cm,
+    proc/.style={draw, rounded corners=2pt, align=center, font=\scriptsize, fill=gray!6, minimum width=5.4cm, inner sep=3.5pt},
+    dec/.style={draw, diamond, aspect=2.4, align=center, font=\scriptsize, fill=gray!4, inner sep=1.5pt},
+    arr/.style={-{Stealth[length=2mm]}, semithick}
+]
+\node[proc] (det) {\textbf{1. Detect:} IncidentAgent flags $E_{\text{blk}}$ or sustained queue anomaly};
+\node[proc, below=of det] (ana) {\textbf{2. Analyze:} Update \texttt{TwinState}; compute Dijkstra detour $P^*$ (Eq.~\ref{eq:dijkstra})};
+\node[proc, below=of ana] (crd) {\textbf{3. Coordinate:} Apply safety ($t_{\min}, t_{\text{yel}}$), priority \& pressure rules (Alg.~\ref{alg:coord})};
+\node[proc, below=of crd] (exe) {\textbf{4. Execute:} Push phase \& route updates to SUMO via TraCI};
+\node[dec, below=0.32cm of exe] (ver) {\textbf{5. Verify:} $W_{\text{roll}} \le W_{\text{tol}}$?};
+\node[proc, below=0.32cm of ver, minimum width=4.6cm] (norm) {\textbf{Recovery Complete:} Record $T_{\text{rec}}$, return to \texttt{NORMAL}};
+
+\draw[arr] (det) -- (ana);
+\draw[arr] (ana) -- (crd);
+\draw[arr] (crd) -- (exe);
+\draw[arr] (exe) -- (ver);
+\draw[arr] (ver) -- node[right, font=\tiny]{Yes (8s)} (norm);
+\draw[arr] (ver.west) -- ++(-0.9,0) |- node[pos=0.25, left, font=\tiny]{No (Loop)} (det.west);
+\end{tikzpicture}
+\caption{Closed-loop self-healing control flowchart (detect--analyze--coordinate--execute--verify).}
+\label{fig:flowchart}
+\end{figure}
+
+\section{Methodology and Implementation Design}
+\subsection{Virtual City Topology and Incident Lifecycle}
+The testbed implements a $2 \times 3$ urban grid ($J_1$--$J_6$, Fig.~\ref{fig:topology}) with $200\text{ m}$ bidirectional two-lane links ($13.89\text{ m/s}$ speed limit) and ten boundary entry/exit nodes ($W_1, W_2, E_1, E_2, N_1\text{--}N_3, S_1\text{--}S_3$). Each experiment runs for $360\text{ s}$ under a seeded cross-city demand of $24\text{ veh/min}$:
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[
+    scale=0.88, every node/.style={transform shape},
+    junc/.style={draw, rectangle, rounded corners=2pt, fill=gray!10, font=\scriptsize\bfseries, minimum size=0.52cm},
+    bnd/.style={font=\scriptsize, text=gray!75!black},
+    road/.style={thick, gray!65!black},
+    detour/.style={-{Stealth[length=2mm]}, very thick, blue!75!black},
+    blk/.style={very thick, red!80!black, dashed}
+]
+% Junctions
+\node[junc] (J1) at (1.6, 2.2) {$J_1$};
+\node[junc] (J2) at (3.6, 2.2) {$J_2$};
+\node[junc] (J3) at (5.6, 2.2) {$J_3$};
+\node[junc] (J4) at (1.6, 0.7) {$J_4$};
+\node[junc] (J5) at (3.6, 0.7) {$J_5$};
+\node[junc] (J6) at (5.6, 0.7) {$J_6$};
+
+% Boundaries
+\node[bnd] (W1) at (0.0, 2.2) {$W_1$};
+\node[bnd] (W2) at (0.0, 0.7) {$W_2$};
+\node[bnd] (E1) at (7.2, 2.2) {$E_1$};
+\node[bnd] (E2) at (7.2, 0.7) {$E_2$};
+\node[bnd] (N1) at (1.6, 3.3) {$N_1$};
+\node[bnd] (N2) at (3.6, 3.3) {$N_2$};
+\node[bnd] (N3) at (5.6, 3.3) {$N_3$};
+\node[bnd] (S1) at (1.6, -0.4) {$S_1$};
+\node[bnd] (S2) at (3.6, -0.4) {$S_2$};
+\node[bnd] (S3) at (5.6, -0.4) {$S_3$};
+
+% Normal roads
+\draw[road] (W1)--(J1) (J2)--(J3)--(E1) (W2)--(J4)--(J5)--(J6)--(E2);
+\draw[road] (N1)--(J1)--(J4)--(S1) (N2)--(J2)--(J5)--(S2) (N3)--(J3)--(J6)--(S3);
+
+% Blocked link J1-J2
+\draw[blk] (J1)--(J2) node[midway, above, font=\tiny\bfseries, text=red!80!black]{Accident (Closed)};
+\node[red!80!black, font=\scriptsize\bfseries] at (2.6, 2.2) {$\times$};
+
+% Ambulance detour W1 -> J1 -> J4 -> J5 -> J2
+\draw[detour] (W1) -- (J1);
+\draw[detour] (J1) -- (J4);
+\draw[detour] (J4) -- (J5);
+\draw[detour] (J5) -- (J2);
+\node[blue!75!black, font=\tiny\bfseries] at (2.6, 0.42) {Emergency Detour + Green Wave};
+\end{tikzpicture}
+\caption{Six-intersection ($2 \times 3$) virtual city topology illustrating bidirectional accident closure on $J_1\text{--}J_2$ and dynamic emergency detour.}
+\label{fig:topology}
+\end{figure}
+\begin{itemize}
+    \item \textbf{Warm-Up ($0$--$90\text{ s}$):} Traffic populates the network and establishes the rolling pre-incident waiting-time baseline $W_{\text{base}}$.
+    \item \textbf{Disruption ($90$--$180\text{ s}$):} An accident closes link $J_1\text{--}J_2$ bidirectionally at $t = 90\text{ s}$; an ambulance dispatches from $W_1 \rightarrow J_1$ at $t = 105\text{ s}$.
+    \item \textbf{Recovery ($180$--$360\text{ s}$):} The blockage clears at $t = 180\text{ s}$, and the Coordinator drains residual queues until the $8\text{ s}$ rolling mean waiting time stays within $\max(1.15 W_{\text{base}}, W_{\text{base}} + 2.5\text{ s}, 3.0\text{ s})$ for $8$ consecutive seconds.
+\end{itemize}
+
+\subsection{Software Architecture and Portability}
+The software stack comprises four decoupled layers: (1) a \texttt{SimulationBackend} abstraction supporting both Eclipse SUMO + TraCI~\cite{lopez2018} and a deterministic pure-Python fallback grid simulator for environments without SUMO binaries; (2) Python agent modules (\texttt{TrafficAgent}, \texttt{IncidentAgent}, \texttt{EmergencyAgent}, \texttt{CoordinatorAgent}); (3) a thread-safe FastAPI backend exposing REST control endpoints and CSV export; and (4) an interactive React 2D monitoring dashboard displaying live lanes, 3-bulb traffic lights, vehicle brake lights, blocked road overlays, and ambulance priority corridors.
+
+\subsection{Operational Safety and Policy Reversion}
+Corrective actions are restricted to reversible signal-phase transitions and legal route diversions. Hard safety constraints (minimum $6\text{ s}$ green, $3\text{ s}$ yellow clearance) prevent unsafe rapid switching. Rather than claiming physical time rollback, failed interventions are handled via forward \textit{policy reversion}: if queue imbalance persists after an observation window, the Coordinator selects the opposing pressure-maximizing phase in the next control interval.
+
+\section{Evaluation Protocol and Experimental Results}
+The evaluation addresses three research questions: \textbf{RQ1} (does coordinated control reduce congestion and accelerate post-incident recovery?), \textbf{RQ2} (does it reduce emergency vehicle travel time under disruption?), and \textbf{RQ3} (are gains consistent across matched random seeds?). Table~\ref{tab:scenarios} summarizes the scenario design and principal metrics.
+
+\begin{table}[t]
+\caption{Evaluation Scenarios and Principal Metrics}
+\label{tab:scenarios}
+\centering
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{1.95cm}>{\raggedright\arraybackslash}p{2.35cm}>{\raggedright\arraybackslash}p{3.35cm}@{}}
+\toprule
+\textbf{Scenario} & \textbf{Changed Factor} & \textbf{Main Metrics} \\
+\midrule
+Normal flow & Steady demand & Avg waiting time, throughput \\
+Road blockage & Bidirectional closure & Max queue length, recovery time \\
+Emergency event & Ambulance dispatch & Ambulance travel time, delay \\
+Combined event & Blockage + ambulance & All metrics and trade-offs \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Aggregate and Per-Seed SUMO Results}
+Five matched random seeds ($101$--$105$) were executed in Eclipse SUMO (`1.28.0`) under identical route files for \textit{Fixed-Time Baseline} ($20\text{ s}$ fixed green per axis) and \textit{Coordinated Multi-Agent} control. Table~\ref{tab:results} reports aggregate mean $\pm$ standard deviation, Table~\ref{tab:perseed} provides the complete per-seed breakdown, and Figs.~\ref{fig:bar} and~\ref{fig:recovery} visualize metric distributions and recovery trajectories.
+
+\begin{table}[t]
+\caption{Five-Seed Eclipse SUMO Results (Mean $\pm$ Std, Seeds 101--105)}
+\label{tab:results}
+\centering
+\begin{tabular}{@{}lccc@{}}
+\toprule
+\textbf{Metric} & \textbf{Fixed-Time} & \textbf{Coordinated} & \textbf{Change} \\
+\midrule
+Ambulance Travel Time (s) & $87.00 \pm 40.01$ & $\mathbf{56.40 \pm 37.26}$ & $-35.2\%$ \\
+Avg Waiting Time (s) & $2.80 \pm 0.27$ & $\mathbf{2.49 \pm 0.43}$ & $-11.1\%$ \\
+Mean Queue Length (veh) & $0.24 \pm 0.06$ & $\mathbf{0.20 \pm 0.03}$ & $-16.7\%$ \\
+Max Queue Length (veh) & $9.20 \pm 3.56$ & $\mathbf{6.80 \pm 2.95}$ & $-26.1\%$ \\
+Throughput (vehicles) & $108.00 \pm 13.98$ & $\mathbf{110.80 \pm 15.48}$ & $+2.6\%$ \\
+Recovery Time (s) & $34.20 \pm 1.30$ & $\mathbf{19.00 \pm 10.17}$ & $-44.4\%$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[t]
+\caption{Per-Seed Breakdown in Eclipse SUMO (`1.28.0`, Demand = 24 veh/min)}
+\label{tab:perseed}
+\centering
+\scriptsize
+\begin{tabular}{@{}clcccc@{}}
+\toprule
+\textbf{Seed} & \textbf{Controller} & \textbf{Amb. TT (s)} & \textbf{Avg Wait (s)} & \textbf{Max Q} & \textbf{Recovery (s)} \\
+\midrule
+101 & Fixed-Time & 112.0 & 3.02 & 15 & 36.0 \\
+101 & Coordinated & \textbf{92.0} & \textbf{2.79} & \textbf{12} & 36.0 \\
+\midrule
+102 & Fixed-Time & 16.0 & 2.47 & 6 & 33.0 \\
+102 & Coordinated & 16.0 & \textbf{2.33} & \textbf{5} & \textbf{9.0} \\
+\midrule
+103 & Fixed-Time & 100.0 & 2.71 & 7 & 34.0 \\
+103 & Coordinated & \textbf{79.0} & 3.06 & \textbf{6} & \textbf{16.0} \\
+\midrule
+104 & Fixed-Time & 100.0 & 3.12 & 8 & 35.0 \\
+104 & Coordinated & \textbf{79.0} & \textbf{2.31} & \textbf{5} & \textbf{19.0} \\
+\midrule
+105 & Fixed-Time & 107.0 & 2.68 & 10 & 33.0 \\
+105 & Coordinated & \textbf{16.0} & \textbf{1.98} & \textbf{6} & \textbf{15.0} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.95\columnwidth]{figures/baseline_comparison.png}
+\caption{Mean $\pm$ standard deviation comparison across five matched SUMO seeds (101--105) for fixed-time vs.\ coordinated control.}
+\label{fig:bar}
+\end{figure}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.95\columnwidth]{figures/recovery_curve.png}
+\caption{Network average waiting time trajectory (mean $\pm$ std across five SUMO seeds) showing incident onset ($t=90\text{ s}$), clearance ($t=180\text{ s}$), and recovery.}
+\label{fig:recovery}
+\end{figure}
+
+Addressing \textbf{RQ1}, coordinated control reduced maximum queue length by $26.1\%$ ($9.20 \rightarrow 6.80$ vehicles), lowered mean network waiting time by $11.1\%$ ($2.80 \rightarrow 2.49\text{ s}$), increased vehicle throughput by $2.6\%$ ($108.0 \rightarrow 110.8$), and cut post-incident recovery time by $44.4\%$ ($34.20 \rightarrow 19.00\text{ s}$). Addressing \textbf{RQ2}, mean ambulance travel time dropped by $35.2\%$ ($87.00 \rightarrow 56.40\text{ s}$). Addressing \textbf{RQ3}, Table~\ref{tab:perseed} explains the observed variance: in seeds $101, 103, 104$, the ambulance traversed the full southern detour ($J_1 \rightarrow J_4 \rightarrow J_5 \rightarrow J_2$), where green-wave coordination saved $20\text{--}21\text{ s}$; in seed $102$ and coordinated seed $105$, dynamic nearest-endpoint selection reached the unblocked incident perimeter in $16.0\text{ s}$. Across every matched seed, coordinated control achieved equal or lower ambulance travel time, lower maximum queue length, and faster or equal recovery.
+
+\subsection{Threats to Validity}
+\textit{Internal validity} is maintained by replaying identical SUMO route XML files and seeds across both controllers. \textit{Construct validity} is protected by evaluating maximum queue length, throughput, emergency travel time, and recovery time alongside average waiting time, ensuring congestion is not hidden at a single bottleneck. \textit{External validity} is bounded by the synthetic six-intersection grid; real-world driver non-compliance, detector dropouts, and V2X latency are not modeled in this prototype.
+
+\section{Discussion, Limitations, and Deployment Path}
+\subsection{Strengths and Limitations}
+The framework deliberately pairs a focused six-intersection testbed with deterministic, auditable coordination rules. Unlike black-box MARL policies, every phase switch and emergency preemption event is logged with an explicit human-readable reason, making the system straightforward to inspect and defend. Two limitations remain: (1) rule-based queue pressure optimizes myopically over current junction queues rather than forecasting multi-hop shockwaves, and (2) results from a synthetic $2 \times 3$ grid cannot be extrapolated directly to city-wide municipal operations without local calibration.
+
+\subsection{Staged Deployment and Governance}
+Transitioning from simulation to operational urban control requires three staged gates: (1) \textit{Simulation-First Validation} (current stage inside SUMO), (2) \textit{Shadow-Mode Advisory} (ingesting replayed or live corridor counts from OpenStreetMap-calibrated~\cite{haklay2008osm} networks while displaying recommendations to human traffic operators), and (3) \textit{Controlled Hardware-in-the-Loop Testing}. Deterministic safety constraints—minimum green times, yellow clearances, and blocked-road restrictions—should always remain enforced outside any future learned policy.
+
+\section{Conclusion}
+This paper presented a Multi-Agent Self-Healing Digital Twin framework for coordinated urban traffic and emergency response. By integrating Eclipse SUMO and TraCI with a shared Digital Twin state and specialized Traffic, Incident, Emergency, and Coordinator agents, the framework establishes a closed-loop detect--analyze--coordinate--execute--verify cycle. Rather than treating traffic efficiency and emergency mobility as isolated objectives, the architecture enables joint conflict resolution evaluated through waiting time, queue length, throughput, emergency travel time, and recovery time. Five-seed Eclipse SUMO experiments demonstrate $35.2\%$ lower mean ambulance travel time, $26.1\%$ lower maximum queue length, and $44.4\%$ faster post-incident recovery compared with fixed-time control. Future work will extend the same shared-state coordination model to OpenStreetMap city corridors, learning-based traffic optimization, and broader urban infrastructure services.
+
+\balance
+\bibliographystyle{IEEEtran}
+\bibliography{references}
+
+\end{document}

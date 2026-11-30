@@ -1,0 +1,64 @@
+# Environment variables, secrets & sensitive credentials
+.env
+.env.*
+*.env
+*.pem
+*.key
+*.crt
+*.p12
+*.secret
+secrets.*
+credentials.*
+config.local.*
+
+# Python caches & virtual environments
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.venv/
+venv/
+env/
+
+# Node / React frontend builds & dependencies
+frontend/node_modules/
+frontend/dist/
+frontend/build/
+.vite/
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+
+# Large archives, databases & temporary outputs
+*.zip
+*.tar.gz
+*.7z
+*.rar
+*.db
+*.sqlite
+*.sqlite3
+*.log
+*.tmp
+*.bak
+*.swp
+*.xml.gz
+sumo_config/*.rou.alt.xml
+
+# LaTeX build artifacts (keep .tex, .bib, figures/)
+paper/*.aux
+paper/*.bbl
+paper/*.blg
+paper/*.log
+paper/*.out
+paper/*.toc
+paper/*.synctex.gz
+
+# IDE & OS files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+Desktop.ini

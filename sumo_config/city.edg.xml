@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<edges>
+    <!-- Top East-West Row -->
+    <edge id="W1_J1" from="W1" to="J1" numLanes="2" speed="13.89"/>
+    <edge id="J1_W1" from="J1" to="W1" numLanes="2" speed="13.89"/>
+    <edge id="J1_J2" from="J1" to="J2" numLanes="2" speed="13.89"/>
+    <edge id="J2_J1" from="J2" to="J1" numLanes="2" speed="13.89"/>
+    <edge id="J2_J3" from="J2" to="J3" numLanes="2" speed="13.89"/>
+    <edge id="J3_J2" from="J3" to="J2" numLanes="2" speed="13.89"/>
+    <edge id="J3_E1" from="J3" to="E1" numLanes="2" speed="13.89"/>
+    <edge id="E1_J3" from="E1" to="J3" numLanes="2" speed="13.89"/>
+
+    <!-- Bottom East-West Row -->
+    <edge id="W2_J4" from="W2" to="J4" numLanes="2" speed="13.89"/>
+    <edge id="J4_W2" from="J4" to="W2" numLanes="2" speed="13.89"/>
+    <edge id="J4_J5" from="J4" to="J5" numLanes="2" speed="13.89"/>
+    <edge id="J5_J4" from="J5" to="J4" numLanes="2" speed="13.89"/>
+    <edge id="J5_J6" from="J5" to="J6" numLanes="2" speed="13.89"/>
+    <edge id="J6_J5" from="J6" to="J5" numLanes="2" speed="13.89"/>
+    <edge id="J6_E2" from="J6" to="E2" numLanes="2" speed="13.89"/>
+    <edge id="E2_J6" from="E2" to="J6" numLanes="2" speed="13.89"/>
+
+    <!-- Vertical Column 1 -->
+    <edge id="N1_J1" from="N1" to="J1" numLanes="2" speed="13.89"/>
+    <edge id="J1_N1" from="J1" to="N1" numLanes="2" speed="13.89"/>
+    <edge id="J1_J4" from="J1" to="J4" numLanes="2" speed="13.89"/>
+    <edge id="J4_J1" from="J4" to="J1" numLanes="2" speed="13.89"/>
+    <edge id="J4_S1" from="J4" to="S1" numLanes="2" speed="13.89"/>
+    <edge id="S1_J4" from="S1" to="J4" numLanes="2" speed="13.89"/>
+
+    <!-- Vertical Column 2 -->
+    <edge id="N2_J2" from="N2" to="J2" numLanes="2" speed="13.89"/>
+    <edge id="J2_N2" from="J2" to="N2" numLanes="2" speed="13.89"/>
+    <edge id="J2_J5" from="J2" to="J5" numLanes="2" speed="13.89"/>
+    <edge id="J5_J2" from="J5" to="J2" numLanes="2" speed="13.89"/>
+    <edge id="J5_S2" from="J5" to="S2" numLanes="2" speed="13.89"/>
+    <edge id="S2_J5" from="S2" to="J5" numLanes="2" speed="13.89"/>
+
+    <!-- Vertical Column 3 -->
+    <edge id="N3_J3" from="N3" to="J3" numLanes="2" speed="13.89"/>
+    <edge id="J3_N3" from="J3" to="N3" numLanes="2" speed="13.89"/>
+    <edge id="J3_J6" from="J3" to="J6" numLanes="2" speed="13.89"/>
+    <edge id="J6_J3" from="J6" to="J3" numLanes="2" speed="13.89"/>
+    <edge id="J6_S3" from="J6" to="S3" numLanes="2" speed="13.89"/>
+    <edge id="S3_J6" from="S3" to="J6" numLanes="2" speed="13.89"/>
+</edges>
